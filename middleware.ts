@@ -17,11 +17,12 @@ function isAllowedForRole(role: Role, pathname: string) {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-// Explicit API allowlist: unauthenticated calls permitted only to public auth endpoints
+// Explicit API allowlist: unauthenticated calls permitted only to public auth endpoints & webhooks
 const publicApiRoutes = [
   "/api/auth/login",
   "/api/auth/signup",
   "/api/auth/reset-password",
+  "/api/payments/pesapal/ipn",
 ];
 
 export async function middleware(request: NextRequest) {
