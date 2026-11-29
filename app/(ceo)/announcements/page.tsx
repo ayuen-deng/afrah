@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
-
 import { CeoAnnouncementsPage } from "@/components/ceo/AnnouncementsPage";
 import { StaffAnnouncementsPage } from "@/components/staff/StaffAnnouncementsPage";
+import { getSessionUser } from "@/lib/auth";
 
-export default function CeoAnnouncementsRoute() {
-  const role = cookies().get("role")?.value;
+export default async function CeoAnnouncementsRoute() {
+  const session = await getSessionUser();
+  const role = session?.profile.role;
   if (role === "internal_staff") {
     return <StaffAnnouncementsPage />;
   }

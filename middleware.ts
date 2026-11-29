@@ -1,127 +1,114 @@
-import { NextResponse, type NextRequest } from "next/server";
-
-type Role =
-  | "customer"
-  | "customer_service_rep"
-  | "sales_executive"
-  | "head_of_design"
-  | "designer"
-  | "operations_manager"
-  | "finance"
-  | "ceo"
-  | "technician"
-  | "internal_staff"
-  | "super_admin";
-
-const roleHome: Record<Role, string> = {
-  customer: "/dashboard/customer",
-  customer_service_rep: "/dashboard/customer-service",
-  sales_executive: "/dashboard/sales",
-  head_of_design: "/dashboard/design-head",
-  designer: "/dashboard/designer",
-  operations_manager: "/dashboard/operations",
-  finance: "/dashboard/finance",
-  ceo: "/dashboard/ceo",
-  technician: "/dashboard/technician",
-  internal_staff: "/dashboard/staff",
-  super_admin: "/super-admin",
-};
-
-const roleAllowedPrefixes: Record<Role, string[]> = {
-  customer: ["/dashboard/customer", "/book"],
-  customer_service_rep: [
-    "/dashboard/customer-service",
-    "/queries",
-    "/visitors",
-    "/quotes",
-    "/book",
-    "/customers",
-    "/reminders",
-  ],
-  sales_executive: [
-    "/dashboard/sales",
-    "/pipeline",
-    "/leads",
-    "/clients",
-    "/commission",
-    "/quotes",
-  ],
-  head_of_design: [
-    "/dashboard/design-head",
-    "/queue",
-    "/tasks",
-    "/review",
-    "/revisions",
-    "/playlists",
-    "/templates",
-    "/team",
-  ],
-  designer: ["/dashboard/designer", "/tasks", "/performance", "/resources"],
-  operations_manager: ["/dashboard/operations", "/people", "/office", "/screens", "/assets"],
-  finance: [
-    "/dashboard/finance",
-    "/invoices",
-    "/payments",
-    "/expenses",
-    "/petty-cash",
-    "/payroll",
-    "/quickbooks",
-    "/reports",
-  ],
-  ceo: [
-    "/dashboard/ceo",
-    "/map",
-    "/approvals",
-    "/kpis",
-    "/analytics",
-    "/announcements",
-    "/settings",
-    "/invoices",
-  ],
-  technician: ["/dashboard/technician", "/tasks", "/history", "/report"],
-  internal_staff: [
-    "/dashboard/staff",
-    "/leave",
-    "/assets",
-    "/payslips",
-    "/maintenance",
-    "/announcements",
-  ],
-  super_admin: ["/super-admin", "/users", "/flags", "/audit", "/settings", "/integrations"],
-};
+import { type NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+import { roleAllowedPrefixes, roleHome, type Role } from "@/lib/roles";
 
 const publicPrefixes = ["/", "/login", "/signup", "/reset-password"];
 
 function isPublicPath(pathname: string) {
-  if (pathname.startsWith("/api")) return true;
   if (pathname === "/") return true;
-  return publicPrefixes.some((p) => p !== "/" && (pathname === p || pathname.startsWith(`${p}/`)));
+  return publicPrefixes.some(
+    (p) => p !== "/" && (pathname === p || pathname.startsWith(`${p}/`))
+  );
 }
 
 function isAllowedForRole(role: Role, pathname: string) {
   const prefixes = roleAllowedPrefixes[role];
+  if (!prefixes) return false;
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-export function middleware(request: NextRequest) {
+// Explicit API allowlist: unauthenticated calls permitted only to public auth endpoints
+const publicApiRoutes = [
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/reset-password",
+];
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (isPublicPath(pathname)) {
-    const role = request.cookies.get("role")?.value as Role | undefined;
-    if (role && (pathname === "/login" || pathname === "/signup" || pathname === "/reset-password")) {
-      return NextResponse.redirect(new URL(roleHome[role] ?? "/", request.url));
-    }
-    return NextResponse.next();
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+  // If env not provided in early dev/CI, bypass auth redirect
+  if (!supabaseUrl || !supabaseKey) {
+    return response;
   }
 
-  const role = request.cookies.get("role")?.value as Role | undefined;
-  if (!role || !(role in roleHome)) {
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        );
+        response = NextResponse.next({
+          request: {
+            headers: request.headers,
+          },
+        });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, options)
+        );
+      },
+    },
+  });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // 1. API Route Protection (Explicit Allowlist)
+  if (pathname.startsWith("/api/")) {
+    if (publicApiRoutes.includes(pathname)) {
+      return response;
+    }
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return response;
+  }
+
+  // 2. Public Page Handling
+  if (isPublicPath(pathname)) {
+    if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/reset-password")) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      const role = (profile?.role as Role) || "customer";
+      return NextResponse.redirect(new URL(roleHome[role] ?? "/", request.url));
+    }
+    return response;
+  }
+
+  // 3. Authenticated Page Protection
+  if (!user) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
+  // 4. Role Fetch and UX Routing
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, onboarding_completed_at")
+    .eq("id", user.id)
+    .single();
+
+  const role = (profile?.role as Role) || "customer";
+
+  // Check onboarding for customer
   if (
     role === "customer" &&
-    request.cookies.get("first_login")?.value &&
+    !profile?.onboarding_completed_at &&
     pathname.startsWith("/dashboard/customer") &&
     !(
       pathname === "/dashboard/customer/onboarding" ||
@@ -129,19 +116,19 @@ export function middleware(request: NextRequest) {
     )
   ) {
     return NextResponse.redirect(
-      new URL("/dashboard/customer/onboarding", request.url),
+      new URL("/dashboard/customer/onboarding", request.url)
     );
   }
 
   if (pathname === "/dashboard") {
-    return NextResponse.redirect(new URL(roleHome[role], request.url));
+    return NextResponse.redirect(new URL(roleHome[role] ?? "/", request.url));
   }
 
   if (!isAllowedForRole(role, pathname)) {
-    return NextResponse.redirect(new URL(roleHome[role], request.url));
+    return NextResponse.redirect(new URL(roleHome[role] ?? "/", request.url));
   }
 
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {

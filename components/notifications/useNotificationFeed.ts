@@ -4,7 +4,6 @@ import * as React from "react";
 
 import { getRoleNotifications } from "@/hooks/useNotifications";
 import {
-  type NotificationRecord,
   type NotificationRoleKey,
 } from "@/lib/notifications";
 

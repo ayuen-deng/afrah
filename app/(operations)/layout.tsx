@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 
 import { OperationsShell } from "@/components/layouts/OperationsShell";
 import { InternalStaffShell } from "@/components/layouts/InternalStaffShell";
+import { getSessionUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Afrah Media — Operations",
@@ -10,8 +10,9 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function OperationsLayout({ children }: { children: React.ReactNode }) {
-  const role = cookies().get("role")?.value;
+export default async function OperationsLayout({ children }: { children: React.ReactNode }) {
+  const session = await getSessionUser();
+  const role = session?.profile.role;
   if (role === "internal_staff") {
     return <InternalStaffShell>{children}</InternalStaffShell>;
   }

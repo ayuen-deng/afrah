@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-
-import { inferRoleFromEmail, roleHome } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { roleHome, type Role } from "@/lib/roles";
 
 const schema = z.object({
   email: z.string().email(),
@@ -14,15 +14,32 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: "Invalid email or password." },
-      { status: 400 },
+      { status: 400 }
     );
   }
 
-  const role = inferRoleFromEmail(parsed.data.email);
-  const redirectTo = roleHome[role];
+  const supabase = createClient();
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    });
 
-  const res = NextResponse.json({ ok: true, role, redirectTo });
-  res.cookies.set("role", role, { path: "/", sameSite: "lax" });
-  return res;
+  if (authError || !authData.user) {
+    return NextResponse.json(
+      { ok: false, error: authError?.message || "Authentication failed." },
+      { status: 401 }
+    );
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", authData.user.id)
+    .single();
+
+  const role = (profile?.role as Role) || "customer";
+  const redirectTo = roleHome[role] || "/";
+
+  return NextResponse.json({ ok: true, role, redirectTo });
 }
-

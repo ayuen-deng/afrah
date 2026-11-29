@@ -39,6 +39,82 @@ export const roleHome: Record<Role, string> = {
   super_admin: "/super-admin",
 };
 
+export const roleAllowedPrefixes: Record<Role, string[]> = {
+  customer: ["/dashboard/customer", "/book"],
+  customer_service_rep: [
+    "/dashboard/customer-service",
+    "/queries",
+    "/visitors",
+    "/quotes",
+    "/book",
+    "/customers",
+    "/reminders",
+  ],
+  sales_executive: [
+    "/dashboard/sales",
+    "/pipeline",
+    "/leads",
+    "/clients",
+    "/commission",
+    "/quotes",
+  ],
+  head_of_design: [
+    "/dashboard/design-head",
+    "/queue",
+    "/tasks",
+    "/review",
+    "/revisions",
+    "/playlists",
+    "/templates",
+    "/team",
+  ],
+  designer: ["/dashboard/designer", "/tasks", "/performance", "/resources"],
+  operations_manager: [
+    "/dashboard/operations",
+    "/people",
+    "/office",
+    "/screens",
+    "/assets",
+  ],
+  finance: [
+    "/dashboard/finance",
+    "/invoices",
+    "/payments",
+    "/expenses",
+    "/petty-cash",
+    "/payroll",
+    "/quickbooks",
+    "/reports",
+  ],
+  ceo: [
+    "/dashboard/ceo",
+    "/map",
+    "/approvals",
+    "/kpis",
+    "/analytics",
+    "/announcements",
+    "/settings",
+    "/invoices",
+  ],
+  technician: ["/dashboard/technician", "/tasks", "/history", "/report"],
+  internal_staff: [
+    "/dashboard/staff",
+    "/leave",
+    "/assets",
+    "/payslips",
+    "/maintenance",
+    "/announcements",
+  ],
+  super_admin: [
+    "/super-admin",
+    "/users",
+    "/flags",
+    "/audit",
+    "/settings",
+    "/integrations",
+  ],
+};
+
 export const roleSwitcherOptions: Array<{ role: Role; label: string; home: string }> = (
   Object.entries(roleLabels) as Array<[Role, string]>
 ).map(([role, label]) => ({
@@ -46,54 +122,6 @@ export const roleSwitcherOptions: Array<{ role: Role; label: string; home: strin
   label,
   home: roleHome[role],
 }));
-
-const aliasToRole: Record<string, Role> = {
-  customer: "customer",
-  "customer-service": "customer_service_rep",
-  customer_service_rep: "customer_service_rep",
-  sales: "sales_executive",
-  sales_executive: "sales_executive",
-  "design-head": "head_of_design",
-  head_of_design: "head_of_design",
-  designer: "designer",
-  operations: "operations_manager",
-  operations_manager: "operations_manager",
-  finance: "finance",
-  ceo: "ceo",
-  technician: "technician",
-  staff: "internal_staff",
-  internal_staff: "internal_staff",
-  "super-admin": "super_admin",
-  super_admin: "super_admin",
-};
-
-export function inferRoleFromEmail(email: string): Role {
-  const lower = email.trim().toLowerCase();
-
-  const plusIdx = lower.indexOf("+");
-  const atIdx = lower.lastIndexOf("@");
-  if (plusIdx !== -1 && atIdx !== -1 && plusIdx < atIdx) {
-    const tag = lower.slice(plusIdx + 1, atIdx).replaceAll(".", "_");
-    const normalized = tag.replaceAll("__", "_");
-    if (aliasToRole[normalized]) return aliasToRole[normalized];
-    if (aliasToRole[tag]) return aliasToRole[tag];
-  }
-
-  const known: Record<string, Role> = {
-    "diana@afrahmedia.ug": "customer_service_rep",
-    "brian@afrahmedia.ug": "designer",
-    "alex@afrahmedia.ug": "designer",
-    "fatuma@afrahmedia.ug": "finance",
-  };
-  if (known[lower]) return known[lower];
-
-  if (lower.includes("ceo")) return "ceo";
-  if (lower.includes("finance")) return "finance";
-  if (lower.includes("operations")) return "operations_manager";
-  if (lower.includes("tech")) return "technician";
-
-  return "customer";
-}
 
 export function inferRoleFromLabel(label: string): Role | null {
   const normalized = label.trim().toLowerCase();

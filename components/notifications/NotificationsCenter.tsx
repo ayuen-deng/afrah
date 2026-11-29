@@ -247,7 +247,7 @@ export function NotificationBellMenu({
   const [filter, setFilter] = React.useState<NotificationFilter>("all");
   const [typeFilter, setTypeFilter] = React.useState<NotificationType | "all">("all");
   const menuRef = React.useRef<HTMLDivElement | null>(null);
-  const { notifications, unreadCount, urgentCount, markAsRead, markAllAsRead, dismiss } =
+  const { notifications, unreadCount, urgentCount, markAsRead, markAllAsRead } =
     useNotificationFeed(roleKey);
   const roleTypeFilters = React.useMemo(() => getTypeFiltersForRole(roleKey), [roleKey]);
 

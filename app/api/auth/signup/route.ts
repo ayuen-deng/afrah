@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-
+import { createClient } from "@/lib/supabase/server";
 import { roleHome } from "@/lib/roles";
 
 const schema = z
@@ -34,17 +34,34 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { ok: false, error: "Please fix the highlighted fields." },
-      { status: 400 },
+      { ok: false, error: parsed.error.issues[0]?.message || "Invalid submission." },
+      { status: 400 }
+    );
+  }
+
+  const { email, password, fullName, phone } = parsed.data;
+  const supabase = createClient();
+
+  const { data: authData, error: authError } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: fullName,
+        phone,
+      },
+    },
+  });
+
+  if (authError || !authData.user) {
+    return NextResponse.json(
+      { ok: false, error: authError?.message || "Failed to create account." },
+      { status: 400 }
     );
   }
 
   const role = "customer";
   const redirectTo = `${roleHome.customer}/onboarding`;
 
-  const res = NextResponse.json({ ok: true, role, redirectTo });
-  res.cookies.set("role", role, { path: "/", sameSite: "lax" });
-  res.cookies.set("first_login", "1", { path: "/", sameSite: "lax" });
-  return res;
+  return NextResponse.json({ ok: true, role, redirectTo });
 }
-

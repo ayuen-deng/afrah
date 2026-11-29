@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
-
 import { AssetsPage } from "@/components/operations/AssetsPage";
 import { StaffAssetsPage } from "@/components/staff/StaffAssetsPage";
+import { getSessionUser } from "@/lib/auth";
 
-export default function AssetsRoute() {
-  const role = cookies().get("role")?.value;
+export default async function AssetsRoute() {
+  const session = await getSessionUser();
+  const role = session?.profile.role;
   if (role === "internal_staff") {
     return <StaffAssetsPage />;
   }
